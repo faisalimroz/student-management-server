@@ -1,7 +1,7 @@
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import * as studentService from '../services/student.service.js';
 import { AppError } from '../utils/AppError.js';
-import { STAFF_ROLES } from '../utils/constants.js';
+import { ROLES } from '../utils/constants.js';
 
 export const list = asyncHandler(async (req, res) => {
   const result = await studentService.listStudents(req.query);
@@ -37,7 +37,7 @@ export const getMe = asyncHandler(async (req, res) => {
 });
 
 export const getById = asyncHandler(async (req, res) => {
-  if (!STAFF_ROLES.includes(req.user.role)) {
+  if (req.user.role !== ROLES.ADMIN) {
     const ownStudent = await studentService.resolveStudentForUser(req.user);
     if (!ownStudent || ownStudent._id.toString() !== req.params.id) {
       throw new AppError('You do not have permission to view this student profile.', 403);

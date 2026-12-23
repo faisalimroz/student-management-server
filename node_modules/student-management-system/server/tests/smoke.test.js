@@ -7,7 +7,6 @@ import request from 'supertest';
 
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-jwt-secret-key-at-least-16-chars';
-process.env.BOOTSTRAP_SETUP_KEY = 'one-time-bootstrap-secret';
 
 const { default: app } = await import('../src/app.js');
 const { User } = await import('../src/models/User.js');
@@ -18,7 +17,6 @@ const { extractDbNameFromUri, DEFAULT_DB_NAME } = await import('../src/config/db
 const origFindById = User.findById;
 const origFindOne = User.findOne;
 const origCreate = User.create;
-const origCount = User.countDocuments;
 const origStudentFindById = Student.findById;
 const origStudentFindOne = Student.findOne;
 const origStudentCreate = Student.create;
@@ -30,8 +28,6 @@ function makeFakeUser({
   name,
   email,
   role,
-  status = 'approved',
-  isApproved = true,
   isActive = true,
   passwordHash = TEST_PW_HASH,
 }) {
@@ -42,8 +38,6 @@ function makeFakeUser({
     name,
     email,
     role,
-    status,
-    isApproved,
     isActive,
     passwordHash,
     studentProfile: null,
@@ -56,8 +50,6 @@ function makeFakeUser({
         name: this.name,
         email: this.email,
         role: this.role,
-        status: this.status,
-        isApproved: this.isApproved,
         studentProfile: this.studentProfile,
         createdBy: this.createdBy,
         isActive: this.isActive,
@@ -93,33 +85,15 @@ function mockQuery(result) {
   return chain;
 }
 
-const SUPERADMIN_ID = '507f1f77bcf86cd799439001';
 const ADMIN_ID = '507f1f77bcf86cd799439002';
-const PENDING_ADMIN_ID = '507f1f77bcf86cd799439005';
 const STUDENT_USER_ID = '507f1f77bcf86cd799439003';
 const INACTIVE_ADMIN_ID = '507f1f77bcf86cd799439004';
 
-const superadminUser = makeFakeUser({
-  id: SUPERADMIN_ID,
-  name: 'Root Superadmin',
-  email: 'superadmin@test.edu',
-  role: 'superadmin',
-});
-const approvedAdmin = makeFakeUser({
+const adminUser = makeFakeUser({
   id: ADMIN_ID,
-  name: 'Approved Admin',
+  name: 'Academic Admin',
   email: 'admin@test.edu',
   role: 'admin',
-  status: 'approved',
-  isApproved: true,
-});
-const pendingAdmin = makeFakeUser({
-  id: PENDING_ADMIN_ID,
-  name: 'Pending Teacher',
-  email: 'pending@test.edu',
-  role: 'admin',
-  status: 'pending',
-  isApproved: false,
 });
 const studentUser = makeFakeUser({
   id: STUDENT_USER_ID,
@@ -136,17 +110,13 @@ const inactiveAdmin = makeFakeUser({
 });
 
 const usersById = new Map([
-  [SUPERADMIN_ID, superadminUser],
-  [ADMIN_ID, approvedAdmin],
-  [PENDING_ADMIN_ID, pendingAdmin],
+  [ADMIN_ID, adminUser],
   [STUDENT_USER_ID, studentUser],
   [INACTIVE_ADMIN_ID, inactiveAdmin],
 ]);
 
 const usersByEmail = new Map([
-  [superadminUser.email, superadminUser],
-  [approvedAdmin.email, approvedAdmin],
-  [pendingAdmin.email, pendingAdmin],
+  [adminUser.email, adminUser],
   [studentUser.email, studentUser],
   [inactiveAdmin.email, inactiveAdmin],
 ]);
@@ -155,13 +125,9 @@ afterEach(() => {
   User.findById = origFindById;
   User.findOne = origFindOne;
   User.create = origCreate;
-  User.countDocuments = origCount;
   Student.findById = origStudentFindById;
   Student.findOne = origStudentFindOne;
   Student.create = origStudentCreate;
-  // Reset mutable test fixture fields
-  pendingAdmin.status = 'pending';
-  pendingAdmin.isApproved = false;
 });
 
 function stubUsers() {
@@ -169,8 +135,25 @@ function stubUsers() {
   User.findOne = (filter) => mockQuery(usersByEmail.get(filter?.email) || null);
 }
 
-describe('Public Self-Service Registration', () => {
-  it('POST /api/auth/register/student is public, ignores body role, creates role="student" and returns 201 + token', async () => {
+describe('Removed Superadmin Endpoints', () => {
+  it('Removed superadmin & governance endpoints return 404', async () => {
+    for (const [method, url] of [
+      ['post', '/api/auth/superadmin/login'],
+      ['post', '/api/auth/bootstrap/superadmin'],
+      ['get', '/api/users'],
+      ['patch', `/api/users/${ADMIN_ID}/approve`],
+      ['patch', `/api/users/${ADMIN_ID}/role`],
+      ['patch', `/api/users/${ADMIN_ID}/status`],
+      ['delete', `/api/users/${ADMIN_ID}`],
+    ]) {
+      const res = await request(app)[method](url);
+      assert.equal(res.status, 404, `${method.toUpperCase()} ${url} should return 404`);
+    }
+  });
+});
+
+describe('Public Self-Service Registration (Admin & Student Only)', () => {
+  it('POST /api/auth/register/student ignores body role, creates role="student" and returns 201 + token', async () => {
     User.findOne = () => mockQuery(null);
     Student.findOne = () => mockQuery(null);
 
@@ -180,8 +163,6 @@ describe('Public Self-Service Registration', () => {
       name: 'Self Registered Student',
       email: 'self.student@test.edu',
       role: 'student',
-      status: 'approved',
-      isApproved: true,
     });
     const createdProfile = {
       _id: new mongoose.Types.ObjectId('507f1f77bcf86cd799439089'),
@@ -204,7 +185,7 @@ describe('Public Self-Service Registration', () => {
       name: 'Self Registered Student',
       email: 'self.student@test.edu',
       password: 'Password123',
-      role: 'superadmin', // Attempt privilege escalation — MUST be ignored
+      role: 'admin', // Must be ignored
       rollNumber: '777001',
       registrationNumber: '1509777001',
       department: 'CST',
@@ -215,11 +196,10 @@ describe('Public Self-Service Registration', () => {
     assert.equal(res.status, 201);
     assert.equal(capturedPayload.role, 'student');
     assert.equal(res.body.data.user.role, 'student');
-    assert.equal(res.body.data.user.isApproved, true);
     assert.ok(res.body.data.token);
   });
 
-  it('POST /api/auth/register/admin is public, ignores body role, creates pending admin (isApproved: false) without token', async () => {
+  it('POST /api/auth/register/admin ignores body role, creates active role="admin" and returns 201 + token', async () => {
     User.findOne = () => mockQuery(null);
 
     let capturedPayload = null;
@@ -230,134 +210,76 @@ describe('Public Self-Service Registration', () => {
         name: payload.name,
         email: payload.email,
         role: payload.role,
-        status: payload.status,
-        isApproved: payload.isApproved,
       });
     };
 
     const res = await request(app).post('/api/auth/register/admin').send({
-      name: 'Teacher Applicant',
+      name: 'Teacher Admin',
       email: 'teacher@test.edu',
       password: 'StrongPassword123',
-      role: 'superadmin', // Attempt privilege escalation — MUST be ignored
+      role: 'superadmin', // Must be ignored
     });
 
     assert.equal(res.status, 201);
     assert.equal(capturedPayload.role, 'admin');
-    assert.equal(capturedPayload.status, 'pending');
-    assert.equal(capturedPayload.isApproved, false);
     assert.equal(res.body.data.user.role, 'admin');
-    assert.equal(res.body.data.user.status, 'pending');
-    assert.equal(res.body.data.user.isApproved, false);
-    assert.equal(res.body.data.token, undefined);
+    assert.equal(res.body.data.user.isActive, true);
+    assert.ok(res.body.data.token);
   });
 });
 
-describe('Separate Login Routes & Approval Enforcement', () => {
-  it('POST /api/auth/login succeeds for approved student and approved admin', async () => {
+describe('Login & 2-Role RBAC Boundaries', () => {
+  it('POST /api/auth/login succeeds for student and admin and blocks deactivated users (403)', async () => {
     stubUsers();
 
     for (const email of ['student@test.edu', 'admin@test.edu']) {
       const res = await request(app)
         .post('/api/auth/login')
         .send({ email, password: 'Password123' });
-      assert.equal(res.status, 200, `${email} should log in via /api/auth/login`);
+      assert.equal(res.status, 200, `${email} should log in`);
       assert.ok(res.body.data.token);
+    }
+
+    const disabledRes = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'disabled@test.edu', password: 'Password123' });
+    assert.equal(disabledRes.status, 403);
+    assert.match(disabledRes.body.message, /deactivated/i);
+  });
+
+  it('Protected routes return 401 without token and 403 for student on admin endpoints', async () => {
+    stubUsers();
+    const studentToken = signTestToken(studentUser);
+
+    for (const [method, url, body] of [
+      ['get', '/api/dashboard/summary', null],
+      ['get', '/api/students', null],
+      ['post', '/api/students', {}],
+      ['post', '/api/courses', {}],
+      ['post', '/api/enrollments', {}],
+      ['post', '/api/attendance/bulk', {}],
+    ]) {
+      const unauth = await request(app)[method](url);
+      assert.equal(unauth.status, 401, `Unauth ${method.toUpperCase()} ${url} must be 401`);
+
+      const req = request(app)[method](url).set('Authorization', `Bearer ${studentToken}`);
+      if (body) req.send(body);
+      const forbidden = await req;
+      assert.equal(forbidden.status, 403, `Student ${method.toUpperCase()} ${url} must be 403`);
     }
   });
 
-  it('POST /api/auth/login blocks pending admin (403) and blocks superadmin (403)', async () => {
-    stubUsers();
-
-    const pendingRes = await request(app)
-      .post('/api/auth/login')
-      .send({ email: 'pending@test.edu', password: 'Password123' });
-    assert.equal(pendingRes.status, 403);
-    assert.match(pendingRes.body.message, /pending/i);
-
-    const superRes = await request(app)
-      .post('/api/auth/login')
-      .send({ email: 'superadmin@test.edu', password: 'Password123' });
-    assert.equal(superRes.status, 403);
-    assert.match(superRes.body.message, /superadmin login/i);
-  });
-
-  it('POST /api/auth/superadmin/login returns 403 for student/admin and 200 for superadmin', async () => {
-    stubUsers();
-
-    const studentRes = await request(app)
-      .post('/api/auth/superadmin/login')
-      .send({ email: 'student@test.edu', password: 'Password123' });
-    assert.equal(studentRes.status, 403);
-
-    const adminRes = await request(app)
-      .post('/api/auth/superadmin/login')
-      .send({ email: 'admin@test.edu', password: 'Password123' });
-    assert.equal(adminRes.status, 403);
-
-    const okRes = await request(app)
-      .post('/api/auth/superadmin/login')
-      .send({ email: 'superadmin@test.edu', password: 'Password123' });
-    assert.equal(okRes.status, 200);
-    assert.equal(okRes.body.data.user.role, 'superadmin');
-    assert.ok(okRes.body.data.token);
-  });
-
-  it('Pending admin token is blocked by auth middleware (403) on protected routes', async () => {
+  it('Deactivated user token is rejected by auth middleware (403)', async () => {
     stubUsers();
     const res = await request(app)
-      .get('/api/dashboard/summary')
-      .set('Authorization', `Bearer ${signTestToken(pendingAdmin)}`);
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${signTestToken(inactiveAdmin)}`);
     assert.equal(res.status, 403);
-    assert.match(res.body.message, /pending/i);
+    assert.match(res.body.message, /deactivated/i);
   });
 });
 
-describe('Superadmin Governance Routes (401, 403, 200)', () => {
-  it('All /api/users routes return 401 when unauthenticated', async () => {
-    for (const [method, url] of [
-      ['get', '/api/users'],
-      ['patch', `/api/users/${PENDING_ADMIN_ID}/approve`],
-      ['patch', `/api/users/${ADMIN_ID}/role`],
-      ['patch', `/api/users/${ADMIN_ID}/status`],
-      ['delete', `/api/users/${ADMIN_ID}`],
-    ]) {
-      const res = await request(app)[method](url);
-      assert.equal(res.status, 401, `${method.toUpperCase()} ${url} should return 401`);
-    }
-  });
-
-  it('admin and student get 403 on all /api/users governance endpoints including /approve', async () => {
-    stubUsers();
-    for (const actor of [approvedAdmin, studentUser]) {
-      const token = signTestToken(actor);
-      for (const [method, url, body] of [
-        ['get', '/api/users', null],
-        ['patch', `/api/users/${PENDING_ADMIN_ID}/approve`, { isApproved: true }],
-        ['patch', `/api/users/${ADMIN_ID}/role`, { role: 'superadmin' }],
-        ['patch', `/api/users/${ADMIN_ID}/status`, { isActive: false }],
-        ['delete', `/api/users/${ADMIN_ID}`, null],
-      ]) {
-        const req = request(app)[method](url).set('Authorization', `Bearer ${token}`);
-        if (body) req.send(body);
-        const res = await req;
-        assert.equal(res.status, 403, `${actor.role} ${method.toUpperCase()} ${url} must be 403`);
-      }
-    }
-  });
-
-  it('superadmin can approve a pending admin via PATCH /api/users/:id/approve', async () => {
-    stubUsers();
-    const res = await request(app)
-      .patch(`/api/users/${PENDING_ADMIN_ID}/approve`)
-      .set('Authorization', `Bearer ${signTestToken(superadminUser)}`)
-      .send({ isApproved: true });
-
-    assert.equal(res.status, 200);
-    assert.equal(res.body.data.user.isApproved, true);
-    assert.equal(res.body.data.user.status, 'approved');
-  });
-
+describe('Utilities & Default Database Name', () => {
   it('normalizeToUtcDay normalizes ISO dates to UTC midnight', () => {
     const d = normalizeToUtcDay('2026-12-19T18:45:00+06:00');
     assert.equal(d.toISOString(), '2026-12-19T00:00:00.000Z');

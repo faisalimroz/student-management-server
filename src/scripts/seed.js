@@ -147,25 +147,23 @@ async function seed() {
   await connectDB();
   console.log('Seeding Student Management System database...');
 
-  // 1. Default Superadmin account
-  const superadminPasswordHash = await bcrypt.hash(env.SEED_SUPERADMIN_PASSWORD, 10);
-  const superadmin = await User.findOneAndUpdate(
-    { email: env.SEED_SUPERADMIN_EMAIL.toLowerCase() },
+  // 1. Default Admin account
+  const adminPasswordHash = await bcrypt.hash(env.SEED_ADMIN_PASSWORD, 10);
+  const admin = await User.findOneAndUpdate(
+    { email: env.SEED_ADMIN_EMAIL.toLowerCase() },
     {
       $setOnInsert: {
-        name: env.SEED_SUPERADMIN_NAME,
-        email: env.SEED_SUPERADMIN_EMAIL.toLowerCase(),
-        passwordHash: superadminPasswordHash,
-        role: ROLES.SUPERADMIN,
-        status: 'approved',
-        isApproved: true,
+        name: env.SEED_ADMIN_NAME,
+        email: env.SEED_ADMIN_EMAIL.toLowerCase(),
+        passwordHash: adminPasswordHash,
+        role: ROLES.ADMIN,
         isActive: true,
         createdBy: null,
       },
     },
     { upsert: true, new: true }
   );
-  console.log(`Superadmin ready: ${superadmin.email}`);
+  console.log(`Admin ready: ${admin.email}`);
 
   // 2. Sample students
   const studentDocs = [];
@@ -179,32 +177,10 @@ async function seed() {
   }
   console.log(`Students ready: ${studentDocs.length}`);
 
-  let demoAdmin = null;
-  let demoStudentUser = null;
-
-  // 3. Optional demo admin & student accounts
+  // 3. Optional demo student login account linked to the first student
   if (env.SEED_CREATE_DEMO_USERS) {
-    const adminPasswordHash = await bcrypt.hash(env.SEED_ADMIN_PASSWORD, 10);
-    demoAdmin = await User.findOneAndUpdate(
-      { email: env.SEED_ADMIN_EMAIL.toLowerCase() },
-      {
-        $setOnInsert: {
-          name: env.SEED_ADMIN_NAME,
-          email: env.SEED_ADMIN_EMAIL.toLowerCase(),
-          passwordHash: adminPasswordHash,
-          role: ROLES.ADMIN,
-          status: 'approved',
-          isApproved: true,
-          createdBy: superadmin._id,
-          isActive: true,
-        },
-      },
-      { upsert: true, new: true }
-    );
-    console.log(`Demo admin ready: ${demoAdmin.email}`);
-
     const studentPasswordHash = await bcrypt.hash(env.SEED_STUDENT_PASSWORD, 10);
-    demoStudentUser = await User.findOneAndUpdate(
+    const demoStudentUser = await User.findOneAndUpdate(
       { email: env.SEED_STUDENT_EMAIL.toLowerCase() },
       {
         $setOnInsert: {
@@ -212,17 +188,14 @@ async function seed() {
           email: env.SEED_STUDENT_EMAIL.toLowerCase(),
           passwordHash: studentPasswordHash,
           role: ROLES.STUDENT,
-          status: 'approved',
-          isApproved: true,
           studentProfile: studentDocs[0]._id,
-          createdBy: demoAdmin._id,
+          createdBy: admin._id,
           isActive: true,
         },
       },
       { upsert: true, new: true }
     );
 
-    // Ensure bidirectional link on Student document
     if (!studentDocs[0].user) {
       studentDocs[0].user = demoStudentUser._id;
       await studentDocs[0].save();
@@ -276,7 +249,6 @@ async function seed() {
 
   // 6. Attendance history (last 3 class days for CST-6661 and CST-6662)
   const sampleStatuses = ['present', 'present', 'late', 'present', 'absent', 'present'];
-  const marker = demoAdmin || superadmin;
   let attCount = 0;
 
   for (const course of cstCourses.slice(0, 2)) {
@@ -292,7 +264,7 @@ async function seed() {
               student: cstStudents[i]._id,
               date,
               status,
-              markedBy: marker._id,
+              markedBy: admin._id,
             },
           },
           { upsert: true }
@@ -305,10 +277,9 @@ async function seed() {
 
   console.log('\nSeed completed successfully.');
   console.log('------------------------------------------------------');
-  console.log(`Superadmin login : ${env.SEED_SUPERADMIN_EMAIL} / ${env.SEED_SUPERADMIN_PASSWORD}`);
+  console.log(`Admin login   : ${env.SEED_ADMIN_EMAIL} / ${env.SEED_ADMIN_PASSWORD}`);
   if (env.SEED_CREATE_DEMO_USERS) {
-    console.log(`Admin login      : ${env.SEED_ADMIN_EMAIL} / ${env.SEED_ADMIN_PASSWORD}`);
-    console.log(`Student login    : ${env.SEED_STUDENT_EMAIL} / ${env.SEED_STUDENT_PASSWORD}`);
+    console.log(`Student login : ${env.SEED_STUDENT_EMAIL} / ${env.SEED_STUDENT_PASSWORD}`);
   }
   console.log('------------------------------------------------------');
 }

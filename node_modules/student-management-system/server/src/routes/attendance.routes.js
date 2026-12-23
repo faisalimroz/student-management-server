@@ -2,7 +2,7 @@ import { Router } from 'express';
 import * as attendanceController from '../controllers/attendance.controller.js';
 import { authenticate, authorize } from '../middleware/auth.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
-import { STAFF_ROLES } from '../utils/constants.js';
+import { ROLES } from '../utils/constants.js';
 import {
   bulkAttendanceSchema,
   listAttendanceQuerySchema,
@@ -12,13 +12,13 @@ const router = Router();
 
 router.use(authenticate);
 
-// Staff sees all; student sees own (enforced in controller)
+// Admin sees all; student sees own (enforced in controller)
 router.get('/', validate(listAttendanceQuerySchema, 'query'), attendanceController.list);
 
-// Staff (superadmin & admin) bulk upsert
+// Admin bulk upsert
 router.post(
   '/bulk',
-  authorize(...STAFF_ROLES),
+  authorize(ROLES.ADMIN),
   validate(bulkAttendanceSchema),
   attendanceController.bulkMark
 );

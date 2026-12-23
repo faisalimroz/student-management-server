@@ -2,7 +2,7 @@ import { asyncHandler } from '../middleware/asyncHandler.js';
 import * as attendanceService from '../services/attendance.service.js';
 import { resolveStudentForUser } from '../services/student.service.js';
 import { AppError } from '../utils/AppError.js';
-import { STAFF_ROLES } from '../utils/constants.js';
+import { ROLES } from '../utils/constants.js';
 
 export const bulkMark = asyncHandler(async (req, res) => {
   const result = await attendanceService.bulkMarkAttendance(req.body, req.user._id);
@@ -17,7 +17,7 @@ export const list = asyncHandler(async (req, res) => {
   const query = { ...req.query };
 
   // Students can only view their own attendance records
-  if (!STAFF_ROLES.includes(req.user.role)) {
+  if (req.user.role !== ROLES.ADMIN) {
     const ownStudent = await resolveStudentForUser(req.user);
     if (!ownStudent) {
       return res.status(200).json({

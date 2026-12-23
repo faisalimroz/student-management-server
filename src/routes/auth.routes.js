@@ -3,7 +3,6 @@ import * as authController from '../controllers/auth.controller.js';
 import { authenticate } from '../middleware/auth.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
 import {
-  bootstrapSuperadminSchema,
   loginSchema,
   registerAdminSchema,
   registerStudentAccountSchema,
@@ -15,16 +14,8 @@ const router = Router();
 router.post('/register/student', validate(registerStudentAccountSchema), authController.registerStudent);
 router.post('/register/admin', validate(registerAdminSchema), authController.registerAdmin);
 
-// Separate login routes
+// Login for admin & student accounts
 router.post('/login', validate(loginSchema), authController.login);
-router.post('/superadmin/login', validate(loginSchema), authController.superadminLogin);
-
-// Optional one-time initial superadmin setup (requires BOOTSTRAP_SETUP_KEY & zero superadmins)
-router.post(
-  '/bootstrap/superadmin',
-  validate(bootstrapSuperadminSchema),
-  authController.bootstrapSuperadmin
-);
 
 // Authenticated current user
 router.get('/me', authenticate, authController.me);

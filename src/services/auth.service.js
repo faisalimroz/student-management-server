@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
@@ -19,13 +18,6 @@ function signToken(user) {
   );
 }
 
-function timingSafeMatch(a, b) {
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
-}
-
 export async function loginUser({ email, password }) {
   const user = await User.findOne({ email }).select('+passwordHash').populate('studentProfile');
   if (!user) {
@@ -37,51 +29,8 @@ export async function loginUser({ email, password }) {
     throw new AppError('Invalid email or password.', 401);
   }
 
-  // Dedicated login separation: superadmin must use /api/auth/superadmin/login
-  if (user.role === ROLES.SUPERADMIN) {
-    throw new AppError(
-      'Superadmin accounts must sign in through the dedicated superadmin login route.',
-      403
-    );
-  }
-
   if (user.isActive === false) {
-    throw new AppError('Your account has been deactivated. Contact a superadmin.', 403);
-  }
-
-  if (
-    user.role === ROLES.ADMIN &&
-    (user.isApproved === false || (user.status && user.status !== 'approved'))
-  ) {
-    throw new AppError(
-      user.status === 'rejected'
-        ? 'Your admin account request was rejected. Contact a superadmin.'
-        : 'Your admin account is pending superadmin approval.',
-      403
-    );
-  }
-
-  const token = signToken(user);
-  return { token, user: user.toSafeObject() };
-}
-
-export async function loginSuperadmin({ email, password }) {
-  const user = await User.findOne({ email }).select('+passwordHash');
-  if (!user) {
-    throw new AppError('Invalid email or password.', 401);
-  }
-
-  const isMatch = await bcrypt.compare(password, user.passwordHash);
-  if (!isMatch) {
-    throw new AppError('Invalid email or password.', 401);
-  }
-
-  if (user.role !== ROLES.SUPERADMIN) {
-    throw new AppError('Access denied. Superadmin privileges required.', 403);
-  }
-
-  if (user.isActive === false) {
-    throw new AppError('Your superadmin account has been deactivated.', 403);
+    throw new AppError('Your account has been deactivated. Contact an administrator.', 403);
   }
 
   const token = signToken(user);
@@ -98,45 +47,7 @@ export async function getCurrentUser(userId) {
   return user.toSafeObject();
 }
 
-export async function bootstrapSuperadmin({ name, email, password, setupKey }) {
-  if (!env.BOOTSTRAP_SETUP_KEY) {
-    throw new AppError('Bootstrap superadmin registration is disabled.', 403);
-  }
-
-  if (!timingSafeMatch(setupKey, env.BOOTSTRAP_SETUP_KEY)) {
-    throw new AppError('Invalid bootstrap setup key.', 403);
-  }
-
-  const existingSuperadminCount = await User.countDocuments({ role: ROLES.SUPERADMIN });
-  if (existingSuperadminCount > 0) {
-    throw new AppError(
-      'A superadmin account already exists. One-time bootstrap is no longer available.',
-      409
-    );
-  }
-
-  const existingEmail = await User.findOne({ email });
-  if (existingEmail) {
-    throw new AppError('An account with this email already exists.', 409);
-  }
-
-  const passwordHash = await bcrypt.hash(password, 10);
-  const user = await User.create({
-    name,
-    email,
-    passwordHash,
-    role: ROLES.SUPERADMIN,
-    status: 'approved',
-    isApproved: true,
-    isActive: true,
-    createdBy: null,
-  });
-
-  const token = signToken(user);
-  return { token, user: user.toSafeObject() };
-}
-
-// Public self-service admin/teacher registration: ALWAYS role="admin", status="pending", isApproved=false
+// Public self-service admin/teacher registration: ALWAYS role="admin", active immediately
 export async function registerAdmin({ name, email, password }) {
   const existing = await User.findOne({ email });
   if (existing) {
@@ -149,17 +60,15 @@ export async function registerAdmin({ name, email, password }) {
     email,
     passwordHash,
     role: ROLES.ADMIN,
-    status: 'pending',
-    isApproved: false,
     createdBy: null,
     isActive: true,
   });
 
-  // Intentionally do NOT issue a JWT token until approved by a superadmin
-  return { user: adminUser.toSafeObject() };
+  const token = signToken(adminUser);
+  return { token, user: adminUser.toSafeObject() };
 }
 
-// Public self-service (and staff-triggered) student signup: ALWAYS role="student", approved
+// Public self-service (and admin-triggered) student signup: ALWAYS role="student"
 export async function registerStudentAccount(payload, creatorUserId = null) {
   const {
     name,
@@ -227,8 +136,6 @@ export async function registerStudentAccount(payload, creatorUserId = null) {
       email,
       passwordHash,
       role: ROLES.STUDENT,
-      status: 'approved',
-      isApproved: true,
       studentProfile: linkedStudent ? linkedStudent._id : null,
       createdBy: creatorUserId,
       isActive: true,

@@ -2,13 +2,13 @@ import { asyncHandler } from '../middleware/asyncHandler.js';
 import * as enrollmentService from '../services/enrollment.service.js';
 import { resolveStudentForUser } from '../services/student.service.js';
 import { AppError } from '../utils/AppError.js';
-import { STAFF_ROLES } from '../utils/constants.js';
+import { ROLES } from '../utils/constants.js';
 
 export const list = asyncHandler(async (req, res) => {
   const query = { ...req.query };
 
   // Students can only view their own enrollments
-  if (!STAFF_ROLES.includes(req.user.role)) {
+  if (req.user.role !== ROLES.ADMIN) {
     const ownStudent = await resolveStudentForUser(req.user);
     if (!ownStudent) {
       return res.status(200).json({

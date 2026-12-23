@@ -2,7 +2,7 @@ import { Router } from 'express';
 import * as courseController from '../controllers/course.controller.js';
 import { authenticate, authorize } from '../middleware/auth.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
-import { STAFF_ROLES } from '../utils/constants.js';
+import { ROLES } from '../utils/constants.js';
 import { idParamSchema } from '../validators/common.validator.js';
 import {
   createCourseSchema,
@@ -18,18 +18,18 @@ router.use(authenticate);
 router.get('/', validate(listCoursesQuerySchema, 'query'), courseController.list);
 router.get('/:id', validate(idParamSchema, 'params'), courseController.getById);
 
-// Staff (superadmin & admin) mutations
-router.post('/', authorize(...STAFF_ROLES), validate(createCourseSchema), courseController.create);
+// Admin mutations
+router.post('/', authorize(ROLES.ADMIN), validate(createCourseSchema), courseController.create);
 router.patch(
   '/:id',
-  authorize(...STAFF_ROLES),
+  authorize(ROLES.ADMIN),
   validate(idParamSchema, 'params'),
   validate(updateCourseSchema),
   courseController.update
 );
 router.delete(
   '/:id',
-  authorize(...STAFF_ROLES),
+  authorize(ROLES.ADMIN),
   validate(idParamSchema, 'params'),
   courseController.remove
 );

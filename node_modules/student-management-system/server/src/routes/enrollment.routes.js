@@ -2,7 +2,7 @@ import { Router } from 'express';
 import * as enrollmentController from '../controllers/enrollment.controller.js';
 import { authenticate, authorize } from '../middleware/auth.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
-import { STAFF_ROLES } from '../utils/constants.js';
+import { ROLES } from '../utils/constants.js';
 import { idParamSchema } from '../validators/common.validator.js';
 import {
   createEnrollmentSchema,
@@ -14,26 +14,26 @@ const router = Router();
 
 router.use(authenticate);
 
-// Staff sees all; student sees own (enforced in controller)
+// Admin sees all; student sees own (enforced in controller)
 router.get('/', validate(listEnrollmentsQuerySchema, 'query'), enrollmentController.list);
 
-// Staff (superadmin & admin) mutations
+// Admin mutations
 router.post(
   '/',
-  authorize(...STAFF_ROLES),
+  authorize(ROLES.ADMIN),
   validate(createEnrollmentSchema),
   enrollmentController.create
 );
 router.patch(
   '/:id',
-  authorize(...STAFF_ROLES),
+  authorize(ROLES.ADMIN),
   validate(idParamSchema, 'params'),
   validate(updateEnrollmentSchema),
   enrollmentController.update
 );
 router.delete(
   '/:id',
-  authorize(...STAFF_ROLES),
+  authorize(ROLES.ADMIN),
   validate(idParamSchema, 'params'),
   enrollmentController.remove
 );

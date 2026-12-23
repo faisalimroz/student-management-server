@@ -10,15 +10,6 @@ export const login = asyncHandler(async (req, res) => {
   });
 });
 
-export const superadminLogin = asyncHandler(async (req, res) => {
-  const result = await authService.loginSuperadmin(req.body);
-  res.status(200).json({
-    success: true,
-    message: 'Superadmin signed in successfully.',
-    data: result,
-  });
-});
-
 export const me = asyncHandler(async (req, res) => {
   const user = await authService.getCurrentUser(req.user._id);
   res.status(200).json({
@@ -27,20 +18,11 @@ export const me = asyncHandler(async (req, res) => {
   });
 });
 
-export const bootstrapSuperadmin = asyncHandler(async (req, res) => {
-  const result = await authService.bootstrapSuperadmin(req.body);
-  res.status(201).json({
-    success: true,
-    message: 'Initial superadmin account created successfully.',
-    data: result,
-  });
-});
-
 export const registerAdmin = asyncHandler(async (req, res) => {
   const result = await authService.registerAdmin(req.body);
   res.status(201).json({
     success: true,
-    message: 'Admin registration submitted and pending superadmin approval.',
+    message: 'Admin account registered successfully.',
     data: result,
   });
 });

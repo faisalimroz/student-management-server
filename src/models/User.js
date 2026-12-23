@@ -1,8 +1,6 @@
 import mongoose from 'mongoose';
 import { ROLES } from '../utils/constants.js';
 
-export const USER_APPROVAL_STATUSES = Object.freeze(['pending', 'approved', 'rejected']);
-
 const userSchema = new mongoose.Schema(
   {
     name: {
@@ -28,17 +26,6 @@ const userSchema = new mongoose.Schema(
       type: String,
       enum: Object.values(ROLES),
       default: ROLES.STUDENT,
-      index: true,
-    },
-    status: {
-      type: String,
-      enum: USER_APPROVAL_STATUSES,
-      default: 'approved',
-      index: true,
-    },
-    isApproved: {
-      type: Boolean,
-      default: true,
       index: true,
     },
     studentProfile: {
@@ -71,15 +58,11 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.methods.toSafeObject = function toSafeObject() {
-  const status = this.status || (this.isApproved === false ? 'pending' : 'approved');
-  const isApproved = this.isApproved !== false && status === 'approved';
   return {
     id: this._id.toString(),
     name: this.name,
     email: this.email,
     role: this.role,
-    status,
-    isApproved,
     studentProfile: this.studentProfile || null,
     createdBy: this.createdBy || null,
     isActive: this.isActive !== false,

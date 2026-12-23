@@ -1,10 +1,7 @@
 export const ROLES = Object.freeze({
-  SUPERADMIN: 'superadmin',
   ADMIN: 'admin',
   STUDENT: 'student',
 });
-
-export const STAFF_ROLES = Object.freeze([ROLES.SUPERADMIN, ROLES.ADMIN]);
 
 export const STUDENT_STATUSES = Object.freeze(['active', 'inactive', 'graduated']);
 

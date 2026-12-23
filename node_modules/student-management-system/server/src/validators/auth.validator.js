@@ -30,10 +30,6 @@ export const registerAdminSchema = z.object({
     .max(128, 'Password must be at most 128 characters'),
 });
 
-export const bootstrapSuperadminSchema = registerAdminSchema.extend({
-  setupKey: z.string({ required_error: 'Setup key is required' }).trim().min(1),
-});
-
 export const registerStudentAccountSchema = z
   .object({
     name: z

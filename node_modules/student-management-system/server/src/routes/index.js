@@ -5,7 +5,6 @@ import courseRoutes from './course.routes.js';
 import dashboardRoutes from './dashboard.routes.js';
 import enrollmentRoutes from './enrollment.routes.js';
 import studentRoutes from './student.routes.js';
-import userRoutes from './user.routes.js';
 
 const router = Router();
 
@@ -18,7 +17,6 @@ router.get('/health', (_req, res) => {
 });
 
 router.use('/auth', authRoutes);
-router.use('/users', userRoutes);
 router.use('/students', studentRoutes);
 router.use('/courses', courseRoutes);
 router.use('/enrollments', enrollmentRoutes);

@@ -2,7 +2,6 @@ import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { User } from '../models/User.js';
 import { AppError } from '../utils/AppError.js';
-import { ROLES } from '../utils/constants.js';
 import { asyncHandler } from './asyncHandler.js';
 
 export const authenticate = asyncHandler(async (req, _res, next) => {
@@ -31,18 +30,7 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
     throw new AppError('User associated with this token no longer exists.', 401);
   }
   if (user.isActive === false) {
-    throw new AppError('Your account has been deactivated. Contact a superadmin.', 403);
-  }
-  if (
-    user.role === ROLES.ADMIN &&
-    (user.isApproved === false || (user.status && user.status !== 'approved'))
-  ) {
-    throw new AppError(
-      user.status === 'rejected'
-        ? 'Your admin account request was rejected. Contact a superadmin.'
-        : 'Your admin account is pending superadmin approval.',
-      403
-    );
+    throw new AppError('Your account has been deactivated. Contact an administrator.', 403);
   }
 
   req.user = user;
